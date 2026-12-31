@@ -1,8 +1,12 @@
 # Wipe
 
-Wipe is a standalone iOS app that does one thing: delete the local data of an app, so the next install starts fresh.
+Wipe is a standalone iOS app (not a fork of jinsb) that does one thing: delete the local data of an app, so the next install starts fresh.
 
 It uses the injection engine of [jinsb](https://github.com/34306/jinsb) (GPL-3.0). Wipe has no tweaks, no themes, no script sources and no settings.
+
+## Download
+
+The latest unsigned IPA is on the [Releases page](https://github.com/mjeq1/Wipe/releases/latest): [Wipe.ipa](https://github.com/mjeq1/Wipe/releases/download/latest/Wipe.ipa). Sign it with a tool that keeps the arm64e slice, then install it.
 
 ## What a wipe does
 
@@ -25,7 +29,7 @@ After the wipe, delete the app from the Home Screen and install it again. Do not
 ## Requirements
 
 - iOS 27.0 - 27.2.1 (same as jinsb).
-- Build: macOS with Xcode that has the iOS 27 SDK (Xcode 27).
+- Build: macOS with Xcode 27 (iOS 27 SDK).
 - Install: an IPA signed with a certificate that keeps the arm64e slice (same as jinsb). Wipe does not work in LiveContainer.
 
 ## Build
@@ -34,11 +38,11 @@ The jinsb engine source is fetched by `tools/fetch_engine.sh` from the pinned co
 
     TEAM=<apple team id> BID=<bundle id> ./build.sh
 
-The app is built as `out/jinsb.app` (display name `Wipe`). Make an IPA with `Payload/` and zip, or run the GitHub Actions workflow, which builds unsigned `Wipe.ipa` and uploads it as an artifact.
+The app is built as `out/jinsb.app` (display name `Wipe`).
 
 ## GitHub Actions
 
-`.github/workflows/build.yml` runs on `xcode-27` (Xcode 27, iOS 27 SDK): it fetches the engine, builds arm64e with code signing disabled, packages `Wipe.ipa` and uploads it as the `Wipe-ipa` artifact. Download it from the run, sign it with your tool and install it.
+`.github/workflows/build.yml` runs on `xcode-27` (Xcode 27, iOS 27 SDK): it fetches the engine, builds arm64e with code signing disabled, packages `Wipe.ipa`, uploads it as the `Wipe-ipa` artifact and updates the `latest` release asset.
 
 ## Credits and license
 
