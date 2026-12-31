@@ -4,13 +4,25 @@ Standalone iOS app that wipes an app's Keychain items, iCloud key-value keys and
 
 ## What it does
 
-Wipe removes the stored data of a chosen iOS app:
+Wipe removes the stored data of a chosen iOS app. Inside the target app it deletes:
 
-- Keychain items
-- iCloud key-value store keys
-- Local files of the app
+- Keychain items: generic passwords, internet passwords, certificates, keys and identities; both synchronizable and non-synchronizable; in the app's own and shared access groups.
+- iCloud key-value store keys (NSUbiquitousKeyValueStore).
 
-It works without tweaks or permanent injection. Wipe-only.
+On the system it deletes:
+
+- App container contents: Documents, Library, Caches, Preferences and tmp.
+- App Group container contents.
+- System caches named after the app: Library/Caches, Library/Caches/WebKit, Library/HTTPStorages, Library/SplashBoard/Snapshots, Library/WebKit, Library/WebKit/WebsiteData, Library/Cookies.
+- Preferences .plist files named after the app.
+- Saved Application State (.savedState).
+- Notifications (BulletinBoard entries for the app).
+
+Wipe then closes each app and tries to delete it automatically. Deleting an app resets its permissions too.
+
+Not removed: data on the developer's servers, iCloud Drive/CloudKit and App Store receipts.
+
+Up to 3 apps per launch of Wipe.
 
 ## How it works
 
@@ -28,7 +40,7 @@ Apps that ship with iOS are not supported. The target app must be installed as a
 
 The latest unsigned arm64e IPA is on the [Releases](https://github.com/mjeq1/Wipe/releases) page.
 
-Install it with your preferred method (Sideloading, AltStore, etc.). LiveContainer does not work.
+Install it with your preferred method (Sideloading, AltStore, etc.).
 
 ## Build from source
 
