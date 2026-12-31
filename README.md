@@ -4,7 +4,7 @@
 
 </div>
 
-<details name="lang">
+<details name="lang" open>
 <summary><strong>Español</strong></summary>
 
 <div align="center">
