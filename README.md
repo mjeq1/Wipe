@@ -1,6 +1,6 @@
 # Wipe
 
-Wipe is a standalone iOS app (not a fork of jinsb) that does one thing: delete the local data of an app, so the next install starts fresh.
+Wipe is a standalone iOS app that does one thing: delete the local data of an app, so the next install starts fresh.
 
 It uses the injection engine of [jinsb](https://github.com/34306/jinsb) (GPL-3.0). Wipe has no tweaks, no themes, no script sources and no settings.
 
