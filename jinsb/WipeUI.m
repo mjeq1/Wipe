@@ -1,4 +1,4 @@
-//  WipeUI.m - the only screen: a list of installed apps; tap one to wipe it.
+//  WipeUI.m - the only screen: select one or more installed apps; wipe and delete them.
 #import "Wipe.h"
 #import "AppInject.h"
 #import "Bridge.h"
@@ -7,17 +7,26 @@
 
 @interface WipeViewController ()
 @property (nonatomic, copy) NSArray<TargetApp *> *apps;
+@property (nonatomic, strong) NSMutableSet<NSString *> *selected;
 @property (nonatomic) BOOL busy;
 @property (nonatomic, copy) NSString *status;
 @property (nonatomic, strong) UIActivityIndicatorView *spinner;
 @property (nonatomic, strong) UIBarButtonItem *refreshItem;
+@property (nonatomic, strong) UIBarButtonItem *wipeItem;
+@property (nonatomic, copy) NSArray<TargetApp *> *queue;
+@property (nonatomic, strong) NSMutableArray<NSString *> *summary;
+@property (nonatomic) NSUInteger total;
 @end
 
 @implementation WipeViewController
 
 - (instancetype)init {
     self = [super initWithStyle:UITableViewStyleInsetGrouped];
-    if (self) _status = @"Tap Initialize to start.";
+    if (self) {
+        _status = @"Tap Initialize to start.";
+        _selected = [NSMutableSet set];
+        _summary = [NSMutableArray array];
+    }
     return self;
 }
 
@@ -29,7 +38,28 @@
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithCustomView:self.spinner];
     self.refreshItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemRefresh target:self action:@selector(refresh)];
     self.navigationItem.rightBarButtonItem = self.refreshItem;
+    self.wipeItem = [[UIBarButtonItem alloc] initWithTitle:@"Wipe selected" style:UIBarButtonItemStyleDone target:self action:@selector(wipeSelected)];
+    self.navigationController.toolbarHidden = NO;
+    self.toolbarItems = @[
+        [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil],
+        self.wipeItem,
+        [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil]
+    ];
+    [self updateSelectionUI];
     [self refresh];
+}
+
+- (NSUInteger)selectedCount {
+    NSUInteger n = 0;
+    for (TargetApp *a in self.apps) if ([self.selected containsObject:a.bundle]) n++;
+    return n;
+}
+
+- (void)updateSelectionUI {
+    if (!self.wipeItem) return;
+    NSUInteger n = [self selectedCount];
+    self.wipeItem.title = n ? [NSString stringWithFormat:@"Wipe selected (%lu)", (unsigned long)n] : @"Wipe selected";
+    self.wipeItem.enabled = !self.busy && g_rl_ready && n > 0;
 }
 
 - (void)setWorking:(BOOL)working status:(NSString *)status {
@@ -38,18 +68,27 @@
     if (working) [self.spinner startAnimating]; else [self.spinner stopAnimating];
     self.refreshItem.enabled = !working;
     self.tableView.userInteractionEnabled = !working;
+    [self updateSelectionUI];
     [self.tableView reloadData];
 }
 
 - (void)refresh {
     if (self.busy) return;
-    if (!g_rl_ready) { self.apps = @[]; self.status = @"Tap Initialize to start."; [self setWorking:NO status:nil]; return; }
+    if (!g_rl_ready) {
+        self.apps = @[];
+        [self.selected removeAllObjects];
+        [self setWorking:NO status:@"Tap Initialize to start."];
+        return;
+    }
     [self setWorking:YES status:@"Loading apps..."];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSArray<TargetApp *> *list = app_list();
         dispatch_async(dispatch_get_main_queue(), ^{
             self.apps = list;
-            [self setWorking:NO status:(list.count ? @"Tap an app to wipe its data." : @"No apps found. Tap Refresh to try again.")];
+            NSMutableSet<NSString *> *keep = [NSMutableSet set];
+            for (TargetApp *a in list) if ([self.selected containsObject:a.bundle]) [keep addObject:a.bundle];
+            self.selected = keep;
+            [self setWorking:NO status:(list.count ? @"Tap apps to select them, then Wipe selected." : @"No apps found. Tap Refresh to try again.")];
         });
     });
 }
@@ -64,10 +103,7 @@
                 [self setWorking:NO status:@"Initialization failed. See Documents/wipe_log.txt and try again."];
                 return;
             }
-            self.busy = NO;
-            [self.spinner stopAnimating];
-            self.refreshItem.enabled = YES;
-            self.tableView.userInteractionEnabled = YES;
+            [self setWorking:NO status:@"Ready."];
             [self refresh];
         });
     });
@@ -86,7 +122,7 @@
 }
 
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
-    return @"Wipe deletes the app's Keychain items, its iCloud key-value keys and its local files, then closes the app. After a wipe, delete the app and install it again. Data on the developer's servers, iCloud Drive/CloudKit and shared App Group containers are not removed. Up to 3 apps per launch of Wipe. Items in shared Keychain access groups the app is entitled to are removed too.";
+    return @"Select one or more apps, then tap Wipe selected. Wipe deletes the Keychain items (including shared access groups), iCloud key-value keys, app files, App Group data, WebKit data, notifications and caches, closes each app and tries to delete it automatically. Deleting an app resets its permissions too. Data on the developer's servers, iCloud Drive/CloudKit and App Store receipts are not removed. Up to 3 apps per launch of Wipe.";
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
@@ -115,7 +151,8 @@
         c.textLabel.text = a.name;
         c.detailTextLabel.text = a.bundle;
         c.detailTextLabel.numberOfLines = 2;
-        c.accessoryType = self.busy ? UITableViewCellAccessoryNone : UITableViewCellAccessoryDisclosureIndicator;
+        BOOL selected = [self.selected containsObject:a.bundle];
+        c.accessoryType = self.busy ? UITableViewCellAccessoryNone : (selected ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone);
         c.selectionStyle = self.busy ? UITableViewCellSelectionStyleNone : UITableViewCellSelectionStyleDefault;
     }
     return c;
@@ -127,23 +164,50 @@
     if (!g_rl_ready) { [self initialize:nil]; return; }
     if (!self.apps.count) { [self refresh]; return; }
     TargetApp *a = self.apps[ip.row];
-    UIAlertController *al = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Wipe %@?", a.name]
-        message:@"This deletes the app's Keychain items, iCloud key-value keys and local files, and closes the app. It cannot be undone." preferredStyle:UIAlertControllerStyleAlert];
+    if ([self.selected containsObject:a.bundle]) [self.selected removeObject:a.bundle];
+    else [self.selected addObject:a.bundle];
+    [self updateSelectionUI];
+    [tv reloadRowsAtIndexPaths:@[ip] withRowAnimation:UITableViewRowAnimationNone];
+}
+
+- (void)wipeSelected {
+    if (self.busy || !g_rl_ready) return;
+    NSMutableArray<TargetApp *> *picked = [NSMutableArray array];
+    for (TargetApp *a in self.apps) if ([self.selected containsObject:a.bundle]) [picked addObject:a];
+    if (!picked.count) return;
+    NSArray<NSString *> *names = [picked valueForKey:@"name"];
+    NSString *message = [NSString stringWithFormat:@"This deletes the Keychain items, iCloud key-value keys, app files, App Group data, WebKit data, notifications and caches of: %@. Wipe then closes each app and tries to delete it automatically. It cannot be undone.", [names componentsJoinedByString:@", "]];
+    if (picked.count > 3) message = [message stringByAppendingString:@" This launch can wipe at most 3 apps; the rest will need a new launch of Wipe."];
+    UIAlertController *al = [UIAlertController alertControllerWithTitle:(picked.count == 1 ? [NSString stringWithFormat:@"Wipe %@?", names.firstObject] : [NSString stringWithFormat:@"Wipe %lu apps?", (unsigned long)picked.count]) message:message preferredStyle:UIAlertControllerStyleAlert];
     [al addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [al addAction:[UIAlertAction actionWithTitle:@"Wipe" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *x) { [self wipe:a]; }]];
+    [al addAction:[UIAlertAction actionWithTitle:@"Wipe" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *x) { [self startWipe:picked]; }]];
     [self presentViewController:al animated:YES completion:nil];
 }
 
-- (void)wipe:(TargetApp *)a {
-    if (self.busy || !g_rl_ready) return;
-    [self setWorking:YES status:[NSString stringWithFormat:@"Preparing %@...", a.name]];
+- (void)startWipe:(NSArray<TargetApp *> *)apps {
+    if (self.busy || !apps.count) return;
+    self.queue = apps;
+    self.total = apps.count;
+    self.summary = [NSMutableArray array];
+    [self setWorking:YES status:[NSString stringWithFormat:@"Preparing %@ (1 of %lu)...", apps[0].name, (unsigned long)apps.count]];
+    [self processNext];
+}
+
+- (void)processNext {
+    if (!self.queue.count) { [self finishWipe]; return; }
+    TargetApp *a = self.queue.firstObject;
+    NSMutableArray<TargetApp *> *rest = [self.queue mutableCopy];
+    [rest removeObjectAtIndex:0];
+    self.queue = rest;
+    NSUInteger idx = self.total - self.queue.count;
+    [self setWorking:YES status:[NSString stringWithFormat:@"Preparing %@ (%lu of %lu)...", a.name, (unsigned long)idx, (unsigned long)self.total]];
     app_inject(a.bundle, ^(NSString *error) {
         if (error) {
-            [self setWorking:NO status:error];
-            [self showMessage:@"Could not wipe" text:error];
+            [self.summary addObject:[NSString stringWithFormat:@"%@: not wiped (%@)", a.name, error]];
+            [self processNext];
             return;
         }
-        [self setWorking:YES status:[NSString stringWithFormat:@"Wiping Keychain, iCloud and files of %@...", a.name]];
+        [self setWorking:YES status:[NSString stringWithFormat:@"Wiping %@ (%lu of %lu)...", a.name, (unsigned long)idx, (unsigned long)self.total]];
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
             NSString *report = app_eval(@"wipeAppData");
             int pid = app_pid(a.bundle);
@@ -151,25 +215,33 @@
             wipe_bring_to_front();
             dispatch_async(dispatch_get_main_queue(), ^{
                 if (!self.busy) return;
-                self.status = [NSString stringWithFormat:@"Closing %@ and cleaning files...", a.name];
+                self.status = [NSString stringWithFormat:@"Cleaning %@ (%lu of %lu)...", a.name, (unsigned long)idx, (unsigned long)self.total];
                 [self.tableView reloadData];
             });
             usleep(300000);
             for (int i = 0; i < 30 && pid > 0 && kill(pid, 0) == 0; i++) usleep(100000);
             NSString *files = wipe_clean_files(a.bundle);
-            NSString *full = [NSString stringWithFormat:@"%@\n%@", report ?: @"No report from the app.", files ?: @"Files: not cleaned."];
+            NSString *deleted = wipe_uninstall_app(a.bundle);
+            NSString *full = [NSString stringWithFormat:@"%@\n%@\n%@", report ?: @"No report from the app.", files ?: @"Files: not cleaned.", deleted ?: @"App: not removed automatically."];
             dispatch_async(dispatch_get_main_queue(), ^{
-                [self setWorking:NO status:[NSString stringWithFormat:@"%@ wiped.", a.name]];
-                [self showMessage:[NSString stringWithFormat:@"%@ wiped", a.name]
-                             text:[NSString stringWithFormat:@"%@\n\nNow delete %@ from the Home Screen (Remove App > Delete App) and install it again. Do not open it before deleting.", full, a.name]];
+                [self.selected removeObject:a.bundle];
+                [self.summary addObject:[NSString stringWithFormat:@"%@\n%@", a.name, full]];
+                [self processNext];
             });
         });
     });
 }
 
+- (void)finishWipe {
+    NSString *body = self.summary.count ? [self.summary componentsJoinedByString:@"\n\n"] : @"Nothing to report.";
+    NSString *text = [NSString stringWithFormat:@"%@\n\nApps deleted automatically: install them again to get a fresh copy. Apps not deleted automatically: remove them by hand (Remove App > Delete App), then install them again.", body];
+    [self setWorking:NO status:@"Done."];
+    [self showMessage:[NSString stringWithFormat:@"Wipe finished (%lu app(s))", (unsigned long)self.total] text:text];
+}
+
 - (void)showMessage:(NSString *)title text:(NSString *)text {
     UIAlertController *al = [UIAlertController alertControllerWithTitle:title message:text preferredStyle:UIAlertControllerStyleAlert];
-    [al addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [al addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { [self refresh]; }]];
     [self presentViewController:al animated:YES completion:nil];
 }
 
