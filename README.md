@@ -9,7 +9,7 @@
 
 <div align="center">
 
-<img src="assets/icon.png" alt="Wipe icon" width="140" />
+<img src="https://raw.githubusercontent.com/mjeq1/Wipe/main/assets/icon.png" alt="Wipe icon" width="140" />
 
 # Wipe
 
@@ -122,7 +122,7 @@ Jeremias Quintiero. ;)
 
 <div align="center">
 
-<img src="assets/icon.png" alt="Wipe icon" width="140" />
+<img src="https://raw.githubusercontent.com/mjeq1/Wipe/main/assets/icon.png" alt="Wipe icon" width="140" />
 
 # Wipe
 
