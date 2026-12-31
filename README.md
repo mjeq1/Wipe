@@ -25,7 +25,7 @@ After the wipe, delete the app from the Home Screen and install it again. Do not
 ## Requirements
 
 - iOS 27.0 - 27.2.1 (same as jinsb).
-- Build: macOS with Xcode that has the iOS 27 SDK.
+- Build: macOS with Xcode that has the iOS 27 SDK (Xcode 27).
 - Install: an IPA signed with a certificate that keeps the arm64e slice (same as jinsb). Wipe does not work in LiveContainer.
 
 ## Build
@@ -34,11 +34,11 @@ The jinsb engine source is fetched by `tools/fetch_engine.sh` from the pinned co
 
     TEAM=<apple team id> BID=<bundle id> ./build.sh
 
-The app is built as `build/Build/Products/Debug-iphoneos/jinsb.app` (display name `Wipe`). Make an IPA with `Payload/` and zip, or run the GitHub Actions workflow, which builds unsigned `Wipe.ipa` and uploads it as an artifact.
+The app is built as `out/jinsb.app` (display name `Wipe`). Make an IPA with `Payload/` and zip, or run the GitHub Actions workflow, which builds unsigned `Wipe.ipa` and uploads it as an artifact.
 
 ## GitHub Actions
 
-`.github/workflows/build.yml` runs on `macos-latest`: it fetches the engine, builds arm64e with code signing disabled, packages `Wipe.ipa` and uploads it as the `Wipe-ipa` artifact. Download it from the run, sign it with your tool and install it.
+`.github/workflows/build.yml` runs on `xcode-27` (Xcode 27, iOS 27 SDK): it fetches the engine, builds arm64e with code signing disabled, packages `Wipe.ipa` and uploads it as the `Wipe-ipa` artifact. Download it from the run, sign it with your tool and install it.
 
 ## Credits and license
 

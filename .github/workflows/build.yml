@@ -21,10 +21,12 @@ jobs:
       - name: Build (arm64e, unsigned)
         run: |
           set -o pipefail
-          xcodebuild -project jinsb.xcodeproj -scheme jinsb -configuration Debug -sdk iphoneos -derivedDataPath build \
+          xcodebuild -project jinsb.xcodeproj -target jinsb -configuration Debug -sdk iphoneos \
+            CONFIGURATION_BUILD_DIR="$PWD/out" OBJROOT="$PWD/build/obj" SYMROOT="$PWD/build/sym" \
             ARCHS=arm64e ONLY_ACTIVE_ARCH=NO PRODUCT_BUNDLE_IDENTIFIER=com.example.wipe \
             CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
-            build 2>&1 | tee build.log | grep -E " error:|BUILD (SUCCEEDED|FAILED)"
+            build > build.log 2>&1 || { grep -E " error:|BUILD FAILED" build.log; exit 1; }
+          grep -E "BUILD (SUCCEEDED|FAILED)" build.log
 
       - name: Show build log on failure
         if: failure()
@@ -32,7 +34,7 @@ jobs:
 
       - name: Package IPA
         run: |
-          APP=$(find build/Build/Products/Debug-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+          APP=$(find out -maxdepth 1 -name "*.app" | head -n 1)
           if [ -z "$APP" ]; then echo "no .app built"; tail -n 80 build.log; exit 1; fi
           rm -rf Payload Wipe.ipa
           mkdir Payload
