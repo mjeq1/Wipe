@@ -28,7 +28,7 @@ Apps that ship with iOS are not supported. The target app must be installed as a
 
 The latest unsigned arm64e IPA is on the [Releases](https://github.com/mjeq1/Wipe/releases) page.
 
-Install it with your preferred method (Sideloading, AltStore, etc.).
+Install it with your preferred method (Sideloading, AltStore, etc.). LiveContainer does not work.
 
 ## Build from source
 
