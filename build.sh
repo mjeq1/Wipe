@@ -1,5 +1,5 @@
 #!/bin/zsh
-# build.sh - fetches the jinsb engine (pinned commit) and builds Wipe for iOS (arm64e).
+# build.sh - fetches the engine (pinned commit) and builds Wipe for iOS (arm64e).
 # Usage: TEAM=<apple team id> BID=<bundle id> ./build.sh
 set -eo pipefail
 cd "$(dirname "$0")"

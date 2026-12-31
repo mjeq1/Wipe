@@ -15,7 +15,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Fetch jinsb engine
+      - name: Fetch engine
         run: zsh tools/fetch_engine.sh
 
       - name: Build (arm64e, unsigned)
@@ -40,12 +40,16 @@ jobs:
           mkdir Payload
           cp -R "$APP" Payload/
           APP="Payload/$(basename "$APP")"
-          ICON_URL="https://www.codebuff.com/api/v1/generate-image/021629e4-5201-4cb9-9c25-9915adb3390b.jpg"
-          if curl -fsSL "$ICON_URL" -o /tmp/icon.jpg; then
-            sips -s format png /tmp/icon.jpg --out /tmp/icon.png >/dev/null
-            python3 tools/inject_icon.py /tmp/icon.png "$APP"
+          if [ -f assets/icon.png ]; then
+            python3 tools/inject_icon.py assets/icon.png "$APP"
           else
-            echo "icon download failed; skipping icon"
+            ICON_URL="https://www.codebuff.com/api/v1/generate-image/021629e4-5201-4cb9-9c25-9915adb3390b.jpg"
+            if curl -fsSL "$ICON_URL" -o /tmp/icon.jpg; then
+              sips -s format png /tmp/icon.jpg --out /tmp/icon.png >/dev/null
+              python3 tools/inject_icon.py /tmp/icon.png "$APP"
+            else
+              echo "icon not available; skipping icon"
+            fi
           fi
           zip -qry Wipe.ipa Payload
           ls -l Wipe.ipa

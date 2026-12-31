@@ -1,4 +1,4 @@
-//  AppInject.m - see AppInject.h. The minimal part of jinsb's AppInject.m: the three app engines and the app list.
+//  AppInject.m - see AppInject.h. The minimal part of the engine's AppInject.m: the three app engines and the app list.
 #import "AppInject.h"
 #include <signal.h>
 #import "Bridge.h"

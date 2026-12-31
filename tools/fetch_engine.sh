@@ -1,12 +1,12 @@
 #!/bin/zsh
-# fetch_engine.sh - copies the jinsb engine (pinned commit) into the paths the Xcode project expects.
+# fetch_engine.sh - copies the engine (pinned commit) into the paths the Xcode project expects.
 # Files already in jinsb/ (the Wipe sources) are never overwritten.
 set -e
 cd "$(dirname "$0")/.."
 COMMIT=ef64bc1da0b5a7c4dfd2688b069d7d4484129487
 URL="https://codeload.github.com/34306/jinsb/tar.gz/$COMMIT"
 rm -rf .engine && mkdir -p .engine
-echo "fetching jinsb engine $COMMIT"
+echo "fetching engine $COMMIT"
 curl -fsSL "$URL" -o .engine/jinsb.tar.gz
 tar xzf .engine/jinsb.tar.gz -C .engine --strip-components=1
 for f in Bridge.h Bridge.m Hook.m Inject.h Inject.m Kernel.h Kernel.m Pump.h Pump.m RLLocalClasses.h RLTweak.h TweakRT.m substrate.h; do
