@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: xcode-27
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -25,6 +25,10 @@ jobs:
             ARCHS=arm64e ONLY_ACTIVE_ARCH=NO PRODUCT_BUNDLE_IDENTIFIER=com.example.wipe \
             CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
             build 2>&1 | tee build.log | grep -E " error:|BUILD (SUCCEEDED|FAILED)"
+
+      - name: Show build log on failure
+        if: failure()
+        run: tail -n 150 build.log || true
 
       - name: Package IPA
         run: |
