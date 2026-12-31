@@ -45,6 +45,23 @@ int wipe_bootstrap(void) {
     }
 }
 
+// ---------------- back to Wipe ----------------
+@interface NSObject (WipeLaunch)
++ (id)sharedApplication;
+- (BOOL)launchApplicationWithIdentifier:(NSString *)identifier suspended:(BOOL)suspended;
+@end
+
+void wipe_bring_to_front(void) {
+    NSString *me = NSBundle.mainBundle.bundleIdentifier;
+    if (!me.length) return;
+    @try {
+        [(id)[(id)rl_getClass("UIApplication") sharedApplication] launchApplicationWithIdentifier:me suspended:NO];
+        app_log("[WIPE] Wipe brought back to the foreground");
+    } @catch (id e) {
+        rl_log(@"[WIPE] could not bring Wipe back: %@", e);
+    }
+}
+
 // ---------------- files ----------------
 static NSString *const kWipeMeta = @".com.apple.mobile_container_manager.metadata.plist";
 

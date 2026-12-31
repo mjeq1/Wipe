@@ -9,6 +9,8 @@
 @property (nonatomic, copy) NSArray<TargetApp *> *apps;
 @property (nonatomic) BOOL busy;
 @property (nonatomic, copy) NSString *status;
+@property (nonatomic, strong) UIActivityIndicatorView *spinner;
+@property (nonatomic, strong) UIBarButtonItem *refreshItem;
 @end
 
 @implementation WipeViewController
@@ -22,32 +24,50 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"Wipe";
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemRefresh target:self action:@selector(refresh)];
+    self.spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
+    self.spinner.hidesWhenStopped = YES;
+    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithCustomView:self.spinner];
+    self.refreshItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemRefresh target:self action:@selector(refresh)];
+    self.navigationItem.rightBarButtonItem = self.refreshItem;
     [self refresh];
+}
+
+- (void)setWorking:(BOOL)working status:(NSString *)status {
+    self.busy = working;
+    if (status) self.status = status;
+    if (working) [self.spinner startAnimating]; else [self.spinner stopAnimating];
+    self.refreshItem.enabled = !working;
+    self.tableView.userInteractionEnabled = !working;
+    [self.tableView reloadData];
 }
 
 - (void)refresh {
     if (self.busy) return;
-    if (!g_rl_ready) { self.apps = @[]; [self.tableView reloadData]; return; }
-    self.status = @"Loading apps..."; [self.tableView reloadData];
+    if (!g_rl_ready) { self.apps = @[]; self.status = @"Tap Initialize to start."; [self setWorking:NO status:nil]; return; }
+    [self setWorking:YES status:@"Loading apps..."];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSArray<TargetApp *> *list = app_list();
         dispatch_async(dispatch_get_main_queue(), ^{
             self.apps = list;
-            if (!self.busy) self.status = list.count ? @"Tap an app to wipe its data." : @"No apps found. Tap Refresh to try again.";
-            [self.tableView reloadData];
+            [self setWorking:NO status:(list.count ? @"Tap an app to wipe its data." : @"No apps found. Tap Refresh to try again.")];
         });
     });
 }
 
 - (void)initialize:(id)sender {
     if (self.busy) return;
-    self.busy = YES; self.status = @"Initializing... Keep Wipe in the foreground."; [self.tableView reloadData];
+    [self setWorking:YES status:@"Initializing... Keep Wipe in the foreground."];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         int r = wipe_bootstrap();
         dispatch_async(dispatch_get_main_queue(), ^{
+            if (r != 0) {
+                [self setWorking:NO status:@"Initialization failed. See Documents/wipe_log.txt and try again."];
+                return;
+            }
             self.busy = NO;
-            self.status = r == 0 ? @"Ready. Tap an app to wipe its data." : @"Initialization failed. See Documents/wipe_log.txt and try again.";
+            [self.spinner stopAnimating];
+            self.refreshItem.enabled = YES;
+            self.tableView.userInteractionEnabled = YES;
             [self refresh];
         });
     });
@@ -75,11 +95,21 @@
         c.textLabel.text = @"Initialize";
         c.detailTextLabel.text = self.busy ? @"Starting the call channel..." : @"Starts the SpringBoard call channel. Keep Wipe in the foreground.";
         c.textLabel.textColor = self.busy ? UIColor.secondaryLabelColor : self.view.tintColor;
-        if (self.busy) c.selectionStyle = UITableViewCellSelectionStyleNone;
+        if (self.busy) {
+            c.selectionStyle = UITableViewCellSelectionStyleNone;
+            UIActivityIndicatorView *sp = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
+            [sp startAnimating];
+            c.accessoryView = sp;
+        }
     } else if (!self.apps.count) {
         c.textLabel.text = self.busy ? @"Working..." : @"No apps";
         c.detailTextLabel.text = self.busy ? self.status : @"Tap Refresh to load the installed apps.";
         c.selectionStyle = UITableViewCellSelectionStyleNone;
+        if (self.busy) {
+            UIActivityIndicatorView *sp = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
+            [sp startAnimating];
+            c.accessoryView = sp;
+        }
     } else {
         TargetApp *a = self.apps[ip.row];
         c.textLabel.text = a.name;
@@ -106,24 +136,30 @@
 
 - (void)wipe:(TargetApp *)a {
     if (self.busy || !g_rl_ready) return;
-    self.busy = YES; self.status = [NSString stringWithFormat:@"Preparing %@...", a.name]; [self.tableView reloadData];
+    [self setWorking:YES status:[NSString stringWithFormat:@"Preparing %@...", a.name]];
     app_inject(a.bundle, ^(NSString *error) {
         if (error) {
-            self.busy = NO; self.status = error; [self.tableView reloadData];
+            [self setWorking:NO status:error];
             [self showMessage:@"Could not wipe" text:error];
             return;
         }
-        self.status = [NSString stringWithFormat:@"Wiping %@...", a.name]; [self.tableView reloadData];
+        [self setWorking:YES status:[NSString stringWithFormat:@"Wiping Keychain, iCloud and files of %@...", a.name]];
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
             NSString *report = app_eval(@"wipeAppData");
             int pid = app_pid(a.bundle);
             if (pid > 0) rl_c("kill", 2, (uint64_t)pid, (uint64_t)SIGKILL);
+            wipe_bring_to_front();
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (!self.busy) return;
+                self.status = [NSString stringWithFormat:@"Closing %@ and cleaning files...", a.name];
+                [self.tableView reloadData];
+            });
             usleep(300000);
             for (int i = 0; i < 30 && pid > 0 && kill(pid, 0) == 0; i++) usleep(100000);
             NSString *files = wipe_clean_files(a.bundle);
             NSString *full = [NSString stringWithFormat:@"%@\n%@", report ?: @"No report from the app.", files ?: @"Files: not cleaned."];
             dispatch_async(dispatch_get_main_queue(), ^{
-                self.busy = NO; self.status = [NSString stringWithFormat:@"%@ wiped.", a.name]; [self.tableView reloadData];
+                [self setWorking:NO status:[NSString stringWithFormat:@"%@ wiped.", a.name]];
                 [self showMessage:[NSString stringWithFormat:@"%@ wiped", a.name]
                              text:[NSString stringWithFormat:@"%@\n\nNow delete %@ from the Home Screen (Remove App > Delete App) and install it again. Do not open it before deleting.", full, a.name]];
             });
