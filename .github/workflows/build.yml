@@ -40,8 +40,10 @@ jobs:
           mkdir Payload
           cp -R "$APP" Payload/
           APP="Payload/$(basename "$APP")"
-          if [ -f "$PWD/assets/icon.png" ]; then
-            python3 - "$PWD/assets/icon.png" "$APP" <<'PY'
+          ICON_URL="https://www.codebuff.com/api/v1/generate-image/021629e4-5201-4cb9-9c25-9915adb3390b.jpg"
+          if curl -fsSL "$ICON_URL" -o /tmp/icon.jpg; then
+            sips -s format png /tmp/icon.jpg --out /tmp/icon.png >/dev/null
+            python3 - /tmp/icon.png "$APP" <<'PY'
 import plistlib, subprocess, os, sys
 src, app = sys.argv[1], sys.argv[2]
 sizes = {
@@ -64,6 +66,8 @@ d["CFBundleIcons~ipad"] = {"CFBundlePrimaryIcon":{"CFBundleIconFiles":names,"UIP
 with open(plist,"wb") as f: plistlib.dump(d,f)
 print("icon injected")
 PY
+          else
+            echo "icon download failed; skipping icon"
           fi
           zip -qry Wipe.ipa Payload
           ls -l Wipe.ipa
